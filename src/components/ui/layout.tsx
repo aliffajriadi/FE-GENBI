@@ -82,7 +82,7 @@ export function EmptyState({ icon: Icon, title, desc, action }: { icon: LucideIc
 
 // ───── Tabs (segmented) ─────
 
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[] }) {
+export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number; icon?: LucideIcon }[] }) {
   return (
     <div role="tablist" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {items.map((it) => (
@@ -97,6 +97,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
             value === it.value ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900",
           )}
         >
+          {it.icon && <it.icon size={14} aria-hidden className={value === it.value ? "text-primary" : undefined} />}
           {it.label}
           {it.count != null && <span className={cx("rounded-full px-1.5 text-[11px] tabular-nums", value === it.value ? "bg-slate-100" : "bg-slate-200/70")}>{it.count}</span>}
         </button>

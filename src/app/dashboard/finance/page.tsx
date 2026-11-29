@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { BookOpen, FileCheck2, LayoutDashboard, type LucideIcon, Settings2, Users } from "lucide-react";
 import { PageHeader, Tabs } from "@/components/ui";
 import { apiPage } from "@/lib/api";
 import { initialTab } from "@/lib/format";
@@ -10,7 +11,8 @@ import { type KasOption, TABS, type Tab, withKas } from "./_lib";
 import { MyBills } from "./_components/my-bills";
 import { KasBanner } from "./_components/kas-banner";
 import { Summary } from "./_components/summary";
-import { BillsTable, VerifyQueue } from "./_components/verify-queue";
+import { VerifyQueue } from "./_components/verify-queue";
+import { BillsTable } from "./_components/bills";
 import { CashBook } from "./_components/cash-book";
 import { Settings } from "./_components/settings";
 
@@ -36,12 +38,12 @@ export default function FinancePage() {
   const current = options.find((o) => o.value === kas);
   const manage = !!current?.manage;
   const pending = useQuery({ queryKey: ["payments", "PENDING", kas], queryFn: () => apiPage<Payment[]>(withKas("/payments?status=PENDING&limit=50", kas)), enabled: manage });
-  const items: { value: Tab; label: string; count?: number }[] = [
-    { value: "summary", label: "Ringkasan" },
-    ...(manage ? [{ value: "verify" as const, label: "Verifikasi", count: pending.data?.meta.total || undefined }] : []),
-    { value: "bills", label: "Tagihan anggota" },
-    { value: "cash", label: "Buku kas" },
-    ...(manage ? [{ value: "settings" as const, label: "Pengaturan" }] : []),
+  const items: { value: Tab; label: string; count?: number; icon: LucideIcon }[] = [
+    { value: "summary", label: "Ringkasan", icon: LayoutDashboard },
+    ...(manage ? [{ value: "verify" as const, label: "Verifikasi", icon: FileCheck2, count: pending.data?.meta.total || undefined }] : []),
+    { value: "bills", label: "Tagihan anggota", icon: Users },
+    { value: "cash", label: "Buku kas", icon: BookOpen },
+    ...(manage ? [{ value: "settings" as const, label: "Pengaturan", icon: Settings2 }] : []),
   ];
   const safeTab = items.some((i) => i.value === tab) ? tab : "summary";
 
@@ -61,7 +63,7 @@ export default function FinancePage() {
           <div className="mb-5"><Tabs value={safeTab} onChange={setTab} items={items} /></div>
           {safeTab === "summary" && <Summary key={kas} kas={kas} onGo={setTab} />}
           {safeTab === "verify" && <VerifyQueue key={kas} kas={kas} />}
-          {safeTab === "bills" && <BillsTable key={kas} kas={kas} />}
+          {safeTab === "bills" && <BillsTable key={kas} kas={kas} manage={manage} />}
           {safeTab === "cash" && <CashBook key={kas} kas={kas} manage={manage} />}
           {safeTab === "settings" && <Settings key={kas} kas={kas} label={current.label} />}
         </>

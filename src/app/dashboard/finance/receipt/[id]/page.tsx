@@ -34,12 +34,12 @@ export default function ReceiptPage({ params }: { params: Promise<{ id: string }
         </div>
         <dl className="mt-8 grid gap-3 text-sm">
           <div className="flex justify-between"><dt className="text-slate-500">Diterima dari</dt><dd className="font-medium">{p.user.name}{p.user.nim ? ` (${p.user.nim})` : ""}</dd></div>
-          <div className="flex justify-between"><dt className="text-slate-500">Tanggal transfer</dt><dd>{fmtDate(p.transferDate)}</dd></div>
+          <div className="flex justify-between"><dt className="text-slate-500">{p.proofUrl ? "Tanggal transfer" : "Dibayar tunai"}</dt><dd>{fmtDate(p.transferDate)}</dd></div>
         </dl>
         <table className="mt-6 w-full text-sm">
           <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="py-2 font-medium">Untuk pembayaran</th><th className="py-2 text-right font-medium">Nominal</th></tr></thead>
           <tbody>
-            {p.bills.map((b) => <tr key={b.id} className="border-b border-slate-100"><td className="py-2.5">{b.plan.name} · {b.periodName}</td><td className="py-2.5 text-right tabular-nums">{rupiah(b.amount)}</td></tr>)}
+            {p.bills.map((b) => <tr key={b.id} className="border-b border-slate-100"><td className="py-2.5">{b.plan.name} · {b.periodName}{b.fine ? <span className="block text-xs text-slate-500">termasuk denda {rupiah(b.fine)}</span> : null}</td><td className="py-2.5 text-right tabular-nums">{rupiah(b.amount + (b.fine ?? 0))}</td></tr>)}
           </tbody>
           <tfoot><tr><td className="pt-3 font-semibold">Total dibayar</td><td className="pt-3 text-right text-lg font-semibold tabular-nums">{rupiah(p.amount)}</td></tr></tfoot>
         </table>

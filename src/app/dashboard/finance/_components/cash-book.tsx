@@ -1,93 +1,174 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, CircleDollarSign, Plus } from "lucide-react";
-import { FilePick } from "@/components/file-pick";
-import { Dialog } from "@/components/dialog";
+import { ArrowDownLeft, ArrowUpRight, CircleDollarSign, Lock, MoreHorizontal, Paperclip, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useConfirm } from "@/components/confirm";
+import { Menu, MenuItem } from "@/components/menu";
 import { useToast } from "@/components/toast";
-import { Button, cx, EmptyState, ErrorText, Field, Input, Select, Table, Td } from "@/components/ui";
-import { api, apiPage, openFile, uploadFile } from "@/lib/api";
-import { fmtDate, rupiah, toLocalInput } from "@/lib/format";
-import { type Cash, withKas } from "../_lib";
+import { Button, Card, cx, EmptyState, Input, Select, Skeleton } from "@/components/ui";
+import { api, openFile } from "@/lib/api";
+import { rupiah } from "@/lib/format";
+import { type Cash, type CashBookData, PRESETS, type Preset, type Range, withKas } from "../_lib";
+import { CashDialog } from "./cash-form";
+import { ExportMenu, PeriodPicker } from "./controls";
+
+const monthOf = (d: string) => new Date(d).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+const dayOf = (d: string) => new Date(d).toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
 
 export function CashBook({ kas, manage }: { kas: string; manage: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [confirm, confirmDialog] = useConfirm();
+  const [preset, setPreset] = useState<Preset>("year");
+  const [range, setRange] = useState<Range>(PRESETS.year.range());
   const [type, setType] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const q = useQuery({ queryKey: ["cash", kas, type], queryFn: () => apiPage<Cash[]>(withKas(`/cash-transactions?limit=100${type ? `&type=${type}` : ""}`, kas)) });
-  const refresh = () => qc.invalidateQueries({ predicate: (x) => ["cash", "finance-summary"].includes(x.queryKey[0] as string) });
-  const add = useMutation({
-    mutationFn: async (f: Record<string, string>) => {
-      const attachmentId = file ? (await uploadFile(file)).id : undefined;
-      return api(withKas("/cash-transactions", kas), { method: "POST", body: { type: f.type, category: f.category, amount: Number(f.amount), date: new Date(f.date).toISOString(), description: f.description || undefined, attachmentId } });
-    },
-    onSuccess: () => { refresh(); setAdding(false); setFile(null); toast("Transaksi dicatat"); },
-  });
+  const [category, setCategory] = useState("");
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<Cash | "new" | null>(null);
+  const book = useQuery({ queryKey: ["cash-book", kas, range.from, range.to], queryFn: () => api<CashBookData>(withKas(`/cash-book?from=${range.from}&to=${range.to}`, kas)), placeholderData: (p) => p });
   const del = useMutation({
     mutationFn: (id: string) => api(`/cash-transactions/${id}`, { method: "DELETE" }),
-    onSuccess: () => { refresh(); toast("Transaksi dihapus"); },
+    onSuccess: () => { qc.invalidateQueries({ predicate: (x) => ["cash-book", "cash", "finance-summary"].includes(x.queryKey[0] as string) }); toast("Transaksi dihapus"); },
     onError: (e) => toast(e.message, { error: true }),
   });
 
+  const d = book.data;
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return (d?.rows ?? []).filter((r) => (!type || r.type === type) && (!category || r.category === category) && (!s || `${r.description ?? ""} ${r.category}`.toLowerCase().includes(s)));
+  }, [d, type, category, q]);
+  const months = useMemo(() => {
+    const m = new Map<string, Cash[]>();
+    for (const r of rows) m.set(monthOf(r.date), [...(m.get(monthOf(r.date)) ?? []), r]);
+    return [...m];
+  }, [rows]);
+  const totalIn = d?.rows.filter((r) => r.type === "IN").reduce((s, r) => s + r.amount, 0) ?? 0;
+  const totalOut = d?.rows.filter((r) => r.type === "OUT").reduce((s, r) => s + r.amount, 0) ?? 0;
+  const filtered = !!(type || category || q);
+
+  const remove = async (t: Cash) => {
+    if (await confirm({ title: "Hapus transaksi ini?", desc: `${t.description || t.category} · ${rupiah(t.amount)}. Saldo akan dihitung ulang.`, confirmLabel: "Hapus", danger: true })) del.mutate(t.id);
+  };
+
   return (
-    <>
-      <Table
-        loading={q.isLoading}
-        toolbar={
-          <>
-            <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full sm:w-40" aria-label="Jenis transaksi">
-              <option value="">Semua</option>
-              <option value="IN">Pemasukan</option>
-              <option value="OUT">Pengeluaran</option>
-            </Select>
-            {manage && <Button size="sm" className="ml-auto" onClick={() => setAdding(true)}><Plus size={14} aria-hidden /> Catat transaksi</Button>}
-          </>
-        }
-        hideOnMobile={[2]} head={["Tanggal", "Keterangan", "Kategori", "Nominal", ""]}
-        empty={q.data?.data.length === 0 && <EmptyState icon={CircleDollarSign} title="Buku kas masih kosong" desc="Pemasukan dari kas anggota tercatat otomatis saat diverifikasi." />}
-      >
-        {q.data?.data.map((t) => (
-          <tr key={t.id} className="group hover:bg-slate-50/60">
-            <Td className="whitespace-nowrap text-slate-600">{fmtDate(t.date).split(",")[0]}</Td>
-            <Td className="max-w-md">
-              <span className="flex items-center gap-2">
-                <span className={cx("grid size-7 shrink-0 place-items-center rounded-full", t.type === "IN" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600")}>
-                  {t.type === "IN" ? <ArrowDownLeft size={14} aria-hidden /> : <ArrowUpRight size={14} aria-hidden />}
-                </span>
-                <span className="truncate">{t.description ?? "–"}</span>
-              </span>
-            </Td>
-            <Td className="text-slate-600">{t.category}</Td>
-            <Td className={cx("font-medium whitespace-nowrap tabular-nums", t.type === "IN" ? "text-green-700" : "text-slate-900")}>{t.type === "IN" ? "+" : "−"}{rupiah(t.amount)}</Td>
-            <Td className="text-right whitespace-nowrap">
-              {t.attachmentUrl && <Button variant="ghost" size="sm" onClick={() => openFile(t.attachmentUrl!)}>Nota</Button>}
-              {manage && t.refType !== "Payment" && <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => confirm("Hapus transaksi ini?") && del.mutate(t.id)}>Hapus</Button>}
-            </Td>
-          </tr>
+    <div className="grid gap-4">
+      <Card className="flex flex-wrap items-center gap-2 p-3">
+        <PeriodPicker preset={preset} range={range} onChange={(p, r) => { setPreset(p); setRange(r); }} />
+        <ExportMenu kas={kas} range={range} className="sm:ml-auto" />
+        {manage && <Button size="sm" onClick={() => setEditing("new")}><Plus size={14} aria-hidden /> Catat transaksi</Button>}
+      </Card>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Saldo awal", value: d?.opening, tone: "text-slate-900" },
+          { label: "Pemasukan", value: totalIn, tone: "text-green-700", sign: "+" },
+          { label: "Pengeluaran", value: totalOut, tone: "text-red-600", sign: "−" },
+          { label: "Saldo akhir", value: d?.closing, tone: "text-slate-900", strong: true },
+        ].map((x) => (
+          <Card key={x.label} className={cx("px-4 py-3", x.strong && "border-blue-200 bg-blue-50/40")}>
+            <p className="text-xs text-slate-500">{x.label}</p>
+            {book.isLoading ? <Skeleton className="mt-1 h-6 w-24" /> : <p className={cx("mt-0.5 text-lg font-semibold tabular-nums", x.tone)}>{x.sign && x.value ? x.sign : ""}{rupiah(x.value ?? 0)}</p>}
+          </Card>
         ))}
-      </Table>
-      <Dialog
-        open={adding}
-        onClose={() => setAdding(false)}
-        title="Catat transaksi"
-        desc="Donasi, sponsor, konsumsi, sewa, dan lainnya."
-        footer={<><Button variant="ghost" onClick={() => setAdding(false)}>Batal</Button><Button type="submit" form="cash-form" loading={add.isPending}>Simpan</Button></>}
-      >
-        <form id="cash-form" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); add.mutate(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>); }}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Jenis"><Select name="type" defaultValue="OUT"><option value="OUT">Pengeluaran</option><option value="IN">Pemasukan</option></Select></Field>
-            <Field label="Kategori"><Input name="category" required list="cash-cats" placeholder="Konsumsi" /></Field>
-            <datalist id="cash-cats">{["Konsumsi", "Transportasi", "Perlengkapan", "Sewa", "Donasi", "Sponsor", "Lainnya"].map((c) => <option key={c} value={c} />)}</datalist>
-            <Field label="Nominal (Rp)"><Input name="amount" type="number" required min={1} /></Field>
-            <Field label="Tanggal"><Input name="date" type="datetime-local" required defaultValue={toLocalInput(new Date())} /></Field>
+      </div>
+
+      {/* Tanpa overflow-hidden/overflow-x supaya menu aksi di baris terakhir tidak terpotong. */}
+      <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <Input icon={Search} placeholder="Cari keterangan…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-56" aria-label="Cari transaksi" />
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-[calc(50%-4px)] sm:w-36" aria-label="Jenis transaksi">
+            <option value="">Semua jenis</option>
+            <option value="IN">Pemasukan</option>
+            <option value="OUT">Pengeluaran</option>
+          </Select>
+          <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-[calc(50%-4px)] sm:w-44" aria-label="Kategori">
+            <option value="">Semua kategori</option>
+            {d?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Select>
+          {filtered && <Button variant="ghost" size="sm" onClick={() => { setType(""); setCategory(""); setQ(""); }}>Reset</Button>}
+          <span className="ml-auto text-xs text-slate-500">{rows.length} transaksi</span>
+        </div>
+
+        {book.isLoading ? (
+          <div className="grid gap-2 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</div>
+        ) : !rows.length ? (
+          <EmptyState icon={CircleDollarSign} title={filtered ? "Tidak ada transaksi yang cocok" : "Belum ada transaksi di periode ini"} desc={filtered ? "Coba ubah kata kunci atau filter." : "Pemasukan dari kas anggota tercatat otomatis saat diverifikasi."} />
+        ) : (
+          <div>
+            <table className="w-full table-fixed text-left text-[13.5px] sm:table-auto">
+              <thead className="bg-slate-50/70 text-xs text-slate-500">
+                <tr className="border-b border-slate-100">
+                  <th className="w-20 px-4 py-2.5 pl-5 font-medium">Tanggal</th>
+                  <th className="px-4 py-2.5 font-medium">Keterangan</th>
+                  <th className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">Masuk</th>
+                  <th className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">Keluar</th>
+                  <th className="w-28 px-4 py-2.5 text-right font-medium sm:hidden">Nominal</th>
+                  <th className="hidden px-4 py-2.5 text-right font-medium md:table-cell">Saldo</th>
+                  <th className="w-12 px-2 py-2.5 pr-4"><span className="sr-only">Aksi</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {months.map(([month, list]) => {
+                  const mi = list.filter((r) => r.type === "IN").reduce((s, r) => s + r.amount, 0);
+                  const mo = list.filter((r) => r.type === "OUT").reduce((s, r) => s + r.amount, 0);
+                  return (
+                    <Fragment key={month}>
+                      <tr className="border-y border-slate-100 bg-slate-50/50">
+                        <td colSpan={7} className="px-5 py-2 text-xs">
+                          <span className="font-semibold text-slate-700 capitalize">{month}</span>
+                          <span className="ml-3 text-slate-500 tabular-nums">Masuk <b className="font-medium text-green-700">{rupiah(mi)}</b> · Keluar <b className="font-medium text-red-600">{rupiah(mo)}</b></span>
+                        </td>
+                      </tr>
+                      {list.map((t) => <Row key={t.id} t={t} manage={manage} onEdit={() => setEditing(t)} onDelete={() => remove(t)} onNota={() => openFile(t.attachmentUrl!).catch((e) => toast(e.message, { error: true }))} />)}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          <Field label="Keterangan"><Input name="description" placeholder="Snack rapat pleno November" /></Field>
-          <FilePick file={file} onChange={setFile} accept="image/jpeg,image/png,image/webp,application/pdf" label="Nota / kuitansi (opsional)" />
-          <ErrorText error={add.error} />
-        </form>
-      </Dialog>
-    </>
+        )}
+      </Card>
+      <CashDialog kas={kas} target={editing} categories={d?.categories ?? []} onClose={() => setEditing(null)} />
+      {confirmDialog}
+    </div>
+  );
+}
+
+function Row({ t, manage, onEdit, onDelete, onNota }: { t: Cash; manage: boolean; onEdit: () => void; onDelete: () => void; onNota: () => void }) {
+  const locked = t.refType === "Payment";
+  const IN = t.type === "IN";
+  return (
+    <tr className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60">
+      <td className="px-4 py-3 pl-5 whitespace-nowrap text-slate-500 tabular-nums">{dayOf(t.date)}</td>
+      <td className="max-w-md px-4 py-3">
+        <span className="flex items-center gap-2.5">
+          <span className={cx("grid size-7 shrink-0 place-items-center rounded-full", IN ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600")}>
+            {IN ? <ArrowDownLeft size={14} aria-hidden /> : <ArrowUpRight size={14} aria-hidden />}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate">{t.description || t.category}</span>
+            <span className="flex items-center gap-1.5 text-xs text-slate-500">
+              {t.category}
+              {t.attachmentUrl && <Paperclip size={11} aria-label="Ada nota" />}
+              {locked && <Lock size={11} aria-label="Dari pembayaran anggota" />}
+            </span>
+          </span>
+        </span>
+      </td>
+      <td className="hidden px-4 py-3 text-right font-medium whitespace-nowrap text-green-700 tabular-nums sm:table-cell">{IN ? rupiah(t.amount) : ""}</td>
+      <td className="hidden px-4 py-3 text-right font-medium whitespace-nowrap text-red-600 tabular-nums sm:table-cell">{IN ? "" : rupiah(t.amount)}</td>
+      <td className={cx("px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums sm:hidden", IN ? "text-green-700" : "text-red-600")}>{IN ? "+" : "−"}{rupiah(t.amount)}</td>
+      <td className="hidden px-4 py-3 text-right whitespace-nowrap text-slate-600 tabular-nums md:table-cell">{rupiah(t.balance ?? 0)}</td>
+      <td className="px-2 py-2 pr-4 text-right">
+        {(manage || t.attachmentUrl) && (
+          <Menu trigger={() => <Button variant="ghost" size="icon" className="size-8" aria-label="Aksi transaksi"><MoreHorizontal size={16} aria-hidden /></Button>}>
+            {t.attachmentUrl && <MenuItem icon={Paperclip} onClick={onNota}>Lihat nota</MenuItem>}
+            {manage && !locked && <MenuItem icon={Pencil} onClick={onEdit}>Ubah</MenuItem>}
+            {manage && !locked && <MenuItem icon={Trash2} danger onClick={onDelete}>Hapus</MenuItem>}
+            {manage && locked && <p className="flex items-start gap-2 px-2.5 py-2 text-xs text-slate-500"><Lock size={13} className="mt-0.5 shrink-0" aria-hidden />Dari pembayaran anggota, tidak bisa diubah.</p>}
+          </Menu>
+        )}
+      </td>
+    </tr>
   );
 }

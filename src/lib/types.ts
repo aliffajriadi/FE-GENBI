@@ -22,9 +22,9 @@ export type Ledger = { id: string; points: number; sourceType: string; note: str
 export type Division = { id: string; name: string; slug: string; description: string | null; _count?: { memberships: number } };
 
 export type BillStatus = "UNPAID" | "PENDING" | "PAID" | "REJECTED" | "OVERDUE";
-export type Bill = { id: string; planId: string; periodLabel: string; periodName: string; amount: number; dueDate: string; status: BillStatus; plan: { name: string; frequency: string; treasuryDivisionId?: string | null }; user?: { id: string; name: string } };
+export type Bill = { id: string; planId: string; periodLabel: string; periodName: string; amount: number; fine: number | null; dueDate: string; status: BillStatus; plan: { name: string; frequency: string; treasuryDivisionId?: string | null }; user?: { id: string; name: string } };
 export type Payment = {
-  id: string; amount: number; transferDate: string; proofUrl: string; status: "PENDING" | "VERIFIED" | "REJECTED"; rejectReason: string | null; createdAt: string; updatedAt: string;
+  id: string; amount: number; transferDate: string; proofUrl: string | null; status: "PENDING" | "VERIFIED" | "REJECTED"; rejectReason: string | null; createdAt: string; updatedAt: string;
   user: { id: string; name: string; nim: string | null }; verifiedBy: { name: string } | null; bills: Bill[]; treasuryDivisionId?: string | null;
 };
 export type BankAccount = { id: string; bankName: string; accountNumber: string; accountName: string; qrisImageUrl: string | null; isActive: boolean };

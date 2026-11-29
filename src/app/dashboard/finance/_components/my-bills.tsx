@@ -11,7 +11,7 @@ import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorText, Field, Inpu
 import { api, apiPage, uploadFile } from "@/lib/api";
 import { fmtDate, rupiah, toLocalInput } from "@/lib/format";
 import type { BankAccount, Bill, Payment } from "@/lib/types";
-import { OPEN_STATUS, useKasLabel, withKas } from "../_lib";
+import { billTotal, OPEN_STATUS, useKasLabel, withKas } from "../_lib";
 
 export function MyBills() {
   const kasLabel = useKasLabel();
@@ -21,13 +21,13 @@ export function MyBills() {
   const all = bills.data ?? [];
   const open = all.filter((b) => OPEN_STATUS.includes(b.status));
   const waiting = all.filter((b) => b.status === "PENDING");
-  const due = open.reduce((s, b) => s + b.amount, 0);
+  const due = open.reduce((s, b) => s + billTotal(b), 0);
   const overdue = open.filter((b) => b.status === "OVERDUE").length;
   const nextDue = [...open].sort((a, b) => +new Date(a.dueDate) - +new Date(b.dueDate))[0];
   // Satu bukti transfer per kas, karena rekening tujuannya berbeda.
   const groups = [...new Set(open.map((b) => b.plan.treasuryDivisionId ?? "org"))].map((k) => {
     const list = open.filter((b) => (b.plan.treasuryDivisionId ?? "org") === k);
-    return { kas: k, bills: list, total: list.reduce((s, b) => s + b.amount, 0) };
+    return { kas: k, bills: list, total: list.reduce((s, b) => s + billTotal(b), 0) };
   });
 
   if (bills.isLoading) return <div className="grid gap-4"><Skeleton className="h-28 rounded-xl" /><Skeleton className="h-48 rounded-xl" /></div>;
@@ -79,9 +79,10 @@ export function MyBills() {
                     <span className={cx("text-xs", b.status === "OVERDUE" ? "font-medium text-red-600" : "text-slate-500")}>
                       {b.periodName} · {b.status === "OVERDUE" ? "lewat jatuh tempo" : "jatuh tempo"} {fmtDate(b.dueDate).split(",")[0]}
                     </span>
+                    {!!b.fine && <span className="block text-xs text-red-600">Termasuk denda telat {rupiah(b.fine)}</span>}
                   </span>
                   {b.status !== "UNPAID" && <Badge status={b.status} />}
-                  <span className="text-[13.5px] font-semibold tabular-nums">{rupiah(b.amount)}</span>
+                  <span className="text-[13.5px] font-semibold tabular-nums">{rupiah(billTotal(b))}</span>
                 </li>
               ))}
             </ul>
@@ -95,7 +96,7 @@ export function MyBills() {
               {waiting.map((b) => (
                 <li key={b.id} className="flex items-center gap-3 px-5 py-3">
                   <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{b.plan.name}</span><span className="text-xs text-slate-500">{b.periodName} · {kasLabel(b.plan.treasuryDivisionId)}</span></span>
-                  <span className="text-[13.5px] font-medium tabular-nums">{rupiah(b.amount)}</span>
+                  <span className="text-[13.5px] font-medium tabular-nums">{rupiah(billTotal(b))}</span>
                 </li>
               ))}
             </ul>
@@ -112,7 +113,7 @@ export function MyBills() {
             <tr key={b.id}>
               <Td><span className="block font-medium">{b.plan.name}</span><span className="text-xs text-slate-500">{b.periodName} · {kasLabel(b.plan.treasuryDivisionId)}</span></Td>
               <Td className={cx("whitespace-nowrap", b.status === "OVERDUE" && "font-medium text-red-600")}>{fmtDate(b.dueDate).split(",")[0]}</Td>
-              <Td className="font-medium tabular-nums">{rupiah(b.amount)}</Td>
+              <Td className="font-medium tabular-nums">{rupiah(billTotal(b))}{!!b.fine && <span className="block text-xs font-normal text-red-600">denda {rupiah(b.fine)}</span>}</Td>
               <Td><Badge status={b.status} /></Td>
             </tr>
           ))}
@@ -156,7 +157,7 @@ function PayDialog({ open, onClose, bills, kas, label }: { open: boolean; onClos
   const [picked, setPicked] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   useEffect(() => { if (open) { setPicked(bills.map((b) => b.id)); setFile(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = bills.filter((b) => picked.includes(b.id)).reduce((s, b) => s + b.amount, 0);
+  const total = bills.filter((b) => picked.includes(b.id)).reduce((s, b) => s + billTotal(b), 0);
 
   const pay = useMutation({
     mutationFn: async (f: { amount: string; transferDate: string }) => {
@@ -191,8 +192,8 @@ function PayDialog({ open, onClose, bills, kas, label }: { open: boolean; onClos
           {bills.map((b) => (
             <label key={b.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border p-3", picked.includes(b.id) ? "border-blue-300 bg-blue-50/40" : "border-slate-200")}>
               <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} />
-              <span className="flex-1"><span className="block text-[13px] font-medium">{b.plan.name} · {b.periodName}</span><span className="text-xs text-slate-500">Jatuh tempo {fmtDate(b.dueDate).split(",")[0]}</span></span>
-              <span className="text-[13px] font-semibold tabular-nums">{rupiah(b.amount)}</span>
+              <span className="flex-1"><span className="block text-[13px] font-medium">{b.plan.name} · {b.periodName}</span><span className="text-xs text-slate-500">Jatuh tempo {fmtDate(b.dueDate).split(",")[0]}{b.fine ? <span className="text-red-600"> · denda {rupiah(b.fine)}</span> : null}</span></span>
+              <span className="text-[13px] font-semibold tabular-nums">{rupiah(billTotal(b))}</span>
             </label>
           ))}
         </section>
