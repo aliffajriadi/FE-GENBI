@@ -10,8 +10,8 @@ import { type Tab, withKas } from "../_lib";
 
 type Mini = { id: string; type: "IN" | "OUT"; amount: number; date: string; category: string; description: string | null };
 export type Summary = {
-  balance: number; monthIn: number; monthOut: number; pendingPayments: number; overdue: { count: number; amount: number }; outstanding: number; outstandingCount: number;
-  months: { month: string; in: number; out: number; balance: number }[]; topSpend: { category: string; amount: number }[]; latest: Mini[];
+  balance: number; monthIn: number; monthOut: number; pendingPayments: number; overdue: { count: number; amount: number }; outstanding: number; outstandingCount?: number;
+  months: { month: string; in: number; out: number; balance?: number }[]; topSpend?: { category: string; amount: number }[]; latest?: Mini[]; // opsional: web baru tetap jalan dengan backend lama
 };
 
 const compact = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
@@ -21,7 +21,7 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
   const q = useQuery({ queryKey: ["finance-summary", kas], queryFn: () => api<Summary>(withKas("/finance/summary", kas)) });
   const s = q.data;
   const max = Math.max(1, ...(s?.months.flatMap((m) => [m.in, m.out]) ?? [1]));
-  const spendMax = Math.max(1, ...(s?.topSpend.map((x) => x.amount) ?? [1]));
+  const spendMax = Math.max(1, ...(s?.topSpend?.map((x) => x.amount) ?? [1]));
   const link = (label: string, tab: Tab) => <button className="text-primary hover:underline" onClick={() => onGo(tab)}>{label}</button>;
   return (
     <div className="grid gap-6">
@@ -30,7 +30,7 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
         <StatCard label="Keluar bulan ini" value={s ? rupiah(s.monthOut) : "–"} icon={ArrowUpRight} tone="slate" loading={q.isLoading} hint={s ? (s.monthIn >= s.monthOut ? `Surplus ${rupiah(s.monthIn - s.monthOut)}` : `Defisit ${rupiah(s.monthOut - s.monthIn)}`) : undefined} />
         <StatCard label="Menunggu verifikasi" value={s?.pendingPayments ?? 0} icon={Inbox} tone="amber" loading={q.isLoading} hint={link("Buka antrean", "verify")} />
         <StatCard label="Belum lunas" value={s ? rupiah(s.outstanding) : "–"} icon={AlertTriangle} tone={s?.overdue.count ? "red" : "slate"} loading={q.isLoading}
-          hint={s ? <>{s.outstandingCount} tagihan{s.overdue.count ? `, ${s.overdue.count} menunggak` : ""} · {link("Lihat", "bills")}</> : undefined} />
+          hint={s ? <>{s.outstandingCount ?? "–"} tagihan{s.overdue.count ? `, ${s.overdue.count} menunggak` : ""} · {link("Lihat", "bills")}</> : undefined} />
       </div>
 
       <Card>
@@ -52,7 +52,7 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
                   <div className="w-full max-w-7 rounded-t-md bg-red-300 transition-all group-hover:opacity-80" style={{ height: `${(m.out / max) * 100}%` }} />
                 </div>
                 <span className="text-xs font-medium text-slate-600">{m.month}</span>
-                <span className="text-[10.5px] text-slate-400 tabular-nums" title="Saldo akhir bulan">{short(m.balance)}</span>
+                <span className="text-[10.5px] text-slate-400 tabular-nums" title="Saldo akhir bulan">{m.balance == null ? "" : short(m.balance)}</span>
               </div>
             ))}
           </div>
@@ -62,9 +62,9 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Pengeluaran terbesar" desc="Per kategori, 6 bulan terakhir" />
-          {s && !s.topSpend.length ? <EmptyState icon={ArrowUpRight} title="Belum ada pengeluaran" /> : (
+          {s && !s.topSpend?.length ? <EmptyState icon={ArrowUpRight} title="Belum ada pengeluaran" /> : (
             <ul className="grid gap-3 px-5 pb-5">
-              {s?.topSpend.map((x) => (
+              {s?.topSpend?.map((x) => (
                 <li key={x.category}>
                   <div className="mb-1 flex justify-between text-[13px]"><span>{x.category}</span><span className="font-medium tabular-nums">{rupiah(x.amount)}</span></div>
                   <div className="h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-red-300" style={{ width: `${(x.amount / spendMax) * 100}%` }} /></div>
@@ -75,9 +75,9 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
         </Card>
         <Card>
           <CardHeader title="Transaksi terakhir" action={<button className="text-xs font-medium text-primary hover:underline" onClick={() => onGo("cash")}>Buku kas</button>} />
-          {s && !s.latest.length ? <EmptyState icon={ArrowDownLeft} title="Belum ada transaksi" /> : (
+          {s && !s.latest?.length ? <EmptyState icon={ArrowDownLeft} title="Belum ada transaksi" /> : (
             <ul className="divide-y divide-slate-100">
-              {s?.latest.map((t) => (
+              {s?.latest?.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 px-5 py-2.5">
                   <span className={cx("grid size-7 shrink-0 place-items-center rounded-full", t.type === "IN" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600")}>
                     {t.type === "IN" ? <ArrowDownLeft size={14} aria-hidden /> : <ArrowUpRight size={14} aria-hidden />}

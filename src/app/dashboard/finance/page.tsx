@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, FileCheck2, LayoutDashboard, type LucideIcon, Settings2, Users } from "lucide-react";
 import { PageHeader, Tabs } from "@/components/ui";
-import { apiPage } from "@/lib/api";
+import { api, apiPage } from "@/lib/api";
 import { initialTab } from "@/lib/format";
-import type { Payment } from "@/lib/types";
+import type { Division, Payment } from "@/lib/types";
 import { useMe } from "@/lib/use-me";
 import { type KasOption, TABS, type Tab, withKas } from "./_lib";
 import { MyBills } from "./_components/my-bills";
 import { KasBanner } from "./_components/kas-banner";
 import { Summary } from "./_components/summary";
+import { DivisionsOverview } from "./_components/divisions-overview";
 import { VerifyQueue } from "./_components/verify-queue";
 import { BillsTable } from "./_components/bills";
 import { CashBook } from "./_components/cash-book";
@@ -18,9 +19,13 @@ import { Settings } from "./_components/settings";
 
 export default function FinancePage() {
   const { data: me, can } = useMe();
+  // Pengurus ber-finance.read (Bendahara umum, Ketum, Sekretaris) memantau semua kas divisi (hanya lihat).
+  const divisions = useQuery({ queryKey: ["divisions"], queryFn: () => api<Division[]>("/divisions"), enabled: can("finance.read") });
+  const ownKas = me?.division && (me.role === "KADIV" || me.divisionGrants.includes("finance")) ? me.division.id : null;
   const options: KasOption[] = [
     ...(can("finance.read") ? [{ value: "org", label: "Kas organisasi", manage: can("finance.manage") }] : []),
-    ...(me?.division && (me.role === "KADIV" || me.divisionGrants.includes("finance")) ? [{ value: me.division.id, label: `Kas ${me.division.name}`, manage: true }] : []),
+    ...(ownKas && me?.division ? [{ value: ownKas, label: `Kas ${me.division.name}`, manage: true }] : []),
+    ...(can("finance.read") ? (divisions.data ?? []).filter((d) => d.id !== ownKas).map((d) => ({ value: d.id, label: `Kas ${d.name}`, manage: false })) : []),
   ];
   const [view, setView] = useState<"mine" | "manage">("mine");
   const [kas, setKas] = useState("org");
@@ -33,7 +38,7 @@ export default function FinancePage() {
     setKas(fromUrl && options.some((o) => o.value === fromUrl) ? fromUrl : (options.find((o) => o.manage) ?? options[0])?.value ?? "org");
     const t = url.get("tab");
     if (options.length && t && t !== "mine") { setView("manage"); setTab(initialTab(TABS, "summary")); }
-  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me?.id, divisions.isFetched]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = options.find((o) => o.value === kas);
   const manage = !!current?.manage;
@@ -61,6 +66,7 @@ export default function FinancePage() {
         <>
           <KasBanner kas={kas} option={current} options={options} onChange={setKas} onGo={setTab} />
           <div className="mb-5"><Tabs value={safeTab} onChange={setTab} items={items} /></div>
+          {safeTab === "summary" && kas === "org" && can("finance.read") && <DivisionsOverview onPick={setKas} />}
           {safeTab === "summary" && <Summary key={kas} kas={kas} onGo={setTab} />}
           {safeTab === "verify" && <VerifyQueue key={kas} kas={kas} />}
           {safeTab === "bills" && <BillsTable key={kas} kas={kas} manage={manage} />}

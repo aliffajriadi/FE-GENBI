@@ -31,7 +31,8 @@ export function KasBanner({ kas, option, options, onChange, onGo }: { kas: strin
         <div className="flex flex-wrap items-center gap-2">
           {options.length > 1 && (
             <Select value={kas} onChange={(e) => onChange(e.target.value)} aria-label="Pilih kas" className="w-auto">
-              {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {options.filter((o) => o.value === "org").map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {options.some((o) => o.value !== "org") && <optgroup label="Kas divisi">{options.filter((o) => o.value !== "org").map((o) => <option key={o.value} value={o.value}>{o.label}{o.manage ? "" : " (lihat saja)"}</option>)}</optgroup>}
             </Select>
           )}
           {!!s.data?.pendingPayments && option.manage && (
