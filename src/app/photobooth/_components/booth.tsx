@@ -5,6 +5,7 @@ import type Konva from "konva";
 import { ArrowLeft, Box, Camera, Clapperboard, Images, Wand2, Download, RefreshCw, RotateCcw, Share2, Sparkles, Sun, SwitchCamera, Timer } from "lucide-react";
 import { photoSlots, type Template } from "@/components/photobooth/design";
 import type { Photos } from "@/components/photobooth/stage";
+import { api } from "@/lib/api";
 import { lookCss, SOFTEN, useCamera, type Look } from "./use-camera";
 import { Preview3D } from "./preview-3d";
 import { download, share, stamp, videoExt, videoMime } from "./save";
@@ -41,7 +42,7 @@ function Intro({ sample, hero, onStart }: { sample?: Template; hero: Hero; onSta
       <section className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <h1 className="font-serif text-[44px] leading-none font-medium tracking-[-0.02em] sm:text-[64px]">Photobooth GenBI</h1>
-          <p className="mt-5 max-w-lg text-[17px] text-slate-500">Foto strip bareng frame GenBI langsung dari browser, tanpa aplikasi. Semua diproses di perangkatmu, foto tidak dikirim ke server.</p>
+          <p className="mt-5 max-w-lg text-[17px] text-slate-500">Pose, jepret, jadi! Bikin strip foto dengan frame khas GenBI dalam hitungan detik, lengkap dengan video momen sebelum tiap jepretan. Ajak teman, pilih gaya terbaikmu, lalu pamerkan hasilnya.</p>
           {sample ? (
             <button onClick={onStart} className="mt-8 inline-flex h-14 items-center gap-3 rounded-full bg-[#11418b] pr-8 pl-6 text-[17px] font-semibold text-white shadow-lg shadow-[#11418b]/25 transition hover:bg-[#0d3470] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#11418b]">
               <Camera size={22} aria-hidden /> Mulai
@@ -81,7 +82,8 @@ function Picker({ templates, onPick }: { templates: Template[]; onPick: (t: Temp
               <DesignStage design={t.design} scale={Math.min(200 / t.design.width, 230 / t.design.height)} />
             </div>
             <p className="mt-2 truncate text-[14px] font-medium">{t.name}</p>
-            <p className="text-xs text-slate-500">{photoSlots(t.design).length} foto</p>
+            <p className="truncate text-xs text-slate-500">Template by {t.author ?? "Anggota GenBI"}</p>
+            <p className="text-xs text-slate-500">{photoSlots(t.design).length} foto · dipakai {(t.uses ?? 0).toLocaleString("id-ID")} kali</p>
           </button>
         ))}
       </div>
@@ -115,6 +117,9 @@ function Session({ tpl, onBack }: { tpl: Template; onBack: () => void }) {
   useEffect(() => { const on = () => setVw(innerWidth); on(); addEventListener("resize", on); return () => removeEventListener("resize", on); }, []);
 
   useEffect(() => { void cam.start(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Hitung pemakaian sekali per sesi, saat semua foto pertama kali selesai.
+  const counted = useRef(false);
+  useEffect(() => { if (done && !counted.current) { counted.current = true; api(`/public/photobooth/${tpl.id}/use`, { method: "POST" }).catch(() => {}); } }, [done, tpl.id]);
   // Lapisan buram untuk pratinjau beauty memakai stream yang sama.
   useEffect(() => { if (soft.current && cam.state === "on") { soft.current.srcObject = cam.stream.current; void soft.current.play().catch(() => {}); } }, [cam.state, cam.facing, look.beauty]);
 
@@ -215,7 +220,7 @@ function Session({ tpl, onBack }: { tpl: Template; onBack: () => void }) {
           ) : (
             <div className="rounded-2xl border border-slate-200 p-6">
               <h2 className="font-serif text-[28px] font-medium">Fotomu sudah jadi!</h2>
-              <p className="mt-1 text-slate-500">Simpan atau bagikan. Foto tidak disimpan di server kami.</p>
+              <p className="mt-1 text-slate-500">Simpan kenangannya, lalu bagikan ke Story dan grup bareng teman-temanmu.</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <button className={primary} onClick={photo.download}><Download size={17} aria-hidden /> Unduh foto</button>
                 <button className={ghost} onClick={photo.share}><Share2 size={16} aria-hidden /> Bagikan</button>

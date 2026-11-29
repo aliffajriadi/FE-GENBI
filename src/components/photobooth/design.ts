@@ -8,7 +8,7 @@ export type TextEl = Box & {
 };
 export type El = PhotoEl | ImageEl | TextEl;
 export type Design = { width: number; height: number; background: string; elements: El[] };
-export type Template = { id: string; name: string; design: Design };
+export type Template = { id: string; name: string; design: Design; uses?: number; author?: string | null };
 
 export const FONTS = ["Inter", "Newsreader", "Arial", "Georgia", "Courier New", "Impact"] as const;
 export type Font = (typeof FONTS)[number];

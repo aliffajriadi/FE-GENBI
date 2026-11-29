@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 
 const DesignStage = dynamic(() => import("@/components/photobooth/stage").then((m) => m.DesignStage), { ssr: false });
 
-type Row = { id: string; name: string; design: Design; published: boolean; updatedAt: string; createdBy: { id: string; name: string }; canEdit: boolean };
+type Row = { id: string; name: string; design: Design; published: boolean; uses: number; updatedAt: string; createdBy: { id: string; name: string }; canEdit: boolean };
 
 export default function PhotoboothListPage() {
   const qc = useQueryClient();
@@ -67,7 +67,7 @@ export default function PhotoboothListPage() {
                       <p className="min-w-0 truncate font-medium">{t.name}</p>
                       <Badge tone={t.published ? "green" : "slate"}>{t.published ? "Tampil" : "Disembunyikan"}</Badge>
                     </div>
-                    <p className="text-xs text-slate-500">oleh {t.createdBy.name}</p>
+                    <p className="text-xs text-slate-500">oleh {t.createdBy.name} · dipakai {t.uses.toLocaleString("id-ID")} kali</p>
                     <div className="mt-auto flex flex-wrap gap-1.5 pt-2">
                       {t.canEdit && <Link href={`/dashboard/photobooth/${t.id}`}><Button size="sm" variant="outline"><Pencil size={13} aria-hidden /> Edit</Button></Link>}
                       {t.canEdit && (

@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/site/site-shell";
 import type { Template } from "@/components/photobooth/design";
 import { Booth } from "./_components/booth";
 
-export const metadata: Metadata = { title: "Photobooth · MyGenBI", description: "Foto bareng frame GenBI langsung dari browser, tanpa aplikasi." };
+export const metadata: Metadata = { title: "Photobooth · MyGenBI", description: "Pose, jepret, jadi! Bikin strip foto dengan frame khas GenBI dalam hitungan detik." };
 
 export default async function PhotoboothPage() {
   const [templates, hero] = await Promise.all([
