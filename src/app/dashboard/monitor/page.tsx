@@ -1,9 +1,10 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Cpu, Database, HardDrive, MemoryStick, Radio } from "lucide-react";
+import { Activity, Cpu, Database, FolderOpen, HardDrive, MemoryStick, Radio } from "lucide-react";
 import { Button, Card, CardHeader, EmptyState, ErrorText, PageHeader, Progress, Skeleton, StatCard, Table, Td } from "@/components/ui";
 import { api } from "@/lib/api";
 import { Blocklist, useBlockedIps, useBlockIp } from "./_components/blocklist";
+import { type Online, OnlineUsers, type Person } from "./_components/online";
 
 type Row = { key: string; count: number; bytes: number; avgMs: number; errors: number };
 type Monitor = {
@@ -11,11 +12,14 @@ type Monitor = {
   cpu: number;
   memory: { total: number; free: number; processRss: number; heapUsed: number };
   disk: { total: number; free: number };
+  files?: { total: number; files: number; kinds: { kind: string; size: number; files: number }[] }; // opsional: backend lama belum mengirim
   dbSize: number | null;
   process: { uptime: number };
   online: number;
   traffic: { count: number; bytesIn: number; bytesOut: number; errors: number; status: Record<string, number>; minutes: { t: number; count: number; bytesOut: number; errors: number }[] };
-  topUsers: (Row & { user: { name: string; email: string | null; nim: string | null } | null })[];
+  userDay?: string;
+  topUsers: (Row & { user: Person | null })[];
+  onlineUsers?: Online[]; // opsional: backend lama belum mengirim
   topIps: Row[];
   topRoutes: Row[];
 };
@@ -88,22 +92,26 @@ export default function MonitorPage() {
               <p className="mt-2 text-xs text-slate-500">Load rata-rata 1/5/15 mnt: {d.host.loadavg.map((l) => l.toFixed(2)).join(" / ")}</p>
             </Card>
             <Meter label="RAM" used={d.memory.total - d.memory.free} total={d.memory.total} icon={MemoryStick} />
-            <Meter label="Storage" used={d.disk.total - d.disk.free} total={d.disk.total} icon={HardDrive} />
+            <Meter label="Disk server" used={d.disk.total - d.disk.free} total={d.disk.total} icon={HardDrive} />
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard label="Total request" value={d.traffic.count.toLocaleString("id-ID")} icon={Activity} hint={`Masuk ${bytes(d.traffic.bytesIn)} · keluar ${bytes(d.traffic.bytesOut)}`} />
             <StatCard label="Error server (5xx)" value={d.traffic.errors} icon={Activity} tone={d.traffic.errors ? "red" : "green"} hint={Object.entries(d.traffic.status).sort().map(([k, v]) => `${k}: ${v}`).join(" · ")} />
-            <StatCard label="Online (realtime)" value={d.online} icon={Radio} tone="green" hint="Koneksi socket aktif" />
+            <StatCard label="Sedang online" value={d.onlineUsers?.length ?? d.online} icon={Radio} tone="green" hint={`${d.online} koneksi realtime`} />
             <StatCard label="Ukuran database" value={d.dbSize == null ? "–" : bytes(d.dbSize)} icon={Database} tone="slate" hint={`RAM aplikasi ${bytes(d.memory.processRss)}`} />
           </div>
+
+          {d.files && <AppStorage files={d.files} db={d.dbSize} disk={d.disk.total} />}
 
           <Card>
             <CardHeader title="Traffic 60 menit terakhir" desc="Jumlah request per menit." />
             <Traffic minutes={d.traffic.minutes} />
           </Card>
 
-          <TopTable title="Pengguna paling banyak request" rows={d.topUsers} label={(r) => {
+          {d.onlineUsers && <OnlineUsers rows={d.onlineUsers} blocked={blocked} onBlock={ask} />}
+
+          <TopTable title={`Pengguna paling banyak request hari ini${d.userDay ? ` (${new Date(d.userDay).toLocaleDateString("id-ID", { day: "numeric", month: "long" })})` : ""}`} rows={d.topUsers} label={(r) => {
             const u = (r as Monitor["topUsers"][number]).user;
             return u ? <><span className="font-medium">{u.name}</span> <span className="text-slate-500">{u.nim ?? u.email}</span></> : <span className="text-slate-500">Akun terhapus</span>;
           }} />
@@ -111,7 +119,7 @@ export default function MonitorPage() {
             action={(r) => blocked.has(r.key) ? <span className="text-xs font-medium text-red-600">Diblokir</span> : <Button variant="outline" size="sm" onClick={() => ask(r.key)}>Blokir</Button>} />
           <Blocklist />
           <TopTable title="Endpoint paling sering dipanggil" rows={d.topRoutes} label={(r) => <span className="font-mono text-xs">{r.key}</span>} />
-          <p className="text-xs text-slate-500">Statistik request dihitung sejak aplikasi terakhir dinyalakan dan direset saat restart.</p>
+          <p className="text-xs text-slate-500">Statistik request per pengguna direset tiap tengah malam (WIB); statistik lain dihitung sejak aplikasi terakhir dinyalakan. Semua direset saat restart.</p>
         </div>
       )}
       {confirmDialog}
@@ -138,5 +146,29 @@ function Traffic({ minutes }: { minutes: Monitor["traffic"]["minutes"] }) {
       </div>
       <div className="mt-2 flex justify-between text-[11px] text-slate-500"><span>{hhmm(bars[0]!.t)}</span><span>Puncak {max}/mnt</span><span>{hhmm(now)}</span></div>
     </div>
+  );
+}
+
+// Data milik aplikasi: file upload (folder storage) + database, dibanding kapasitas disk server.
+function AppStorage({ files, db, disk }: { files: NonNullable<Monitor["files"]>; db: number | null; disk: number }) {
+  const total = files.total + (db ?? 0);
+  const parts = [...files.kinds.map((k) => ({ label: k.kind, size: k.size, hint: `${k.files.toLocaleString("id-ID")} file` })), ...(db == null ? [] : [{ label: "Database", size: db, hint: "MariaDB" }])];
+  return (
+    <Card>
+      <CardHeader title="Penyimpanan aplikasi" desc={`${bytes(total)} dipakai GenBI · ${disk ? ((total / disk) * 100).toFixed(2) : 0}% dari disk server · ${files.files.toLocaleString("id-ID")} file upload`} />
+      <ul className="grid gap-3 px-5 pb-5">
+        {parts.map((p) => (
+          <li key={p.label}>
+            <div className="mb-1 flex justify-between gap-3 text-[13px]">
+              <span className="flex items-center gap-2">{p.label === "Database" ? <Database size={14} aria-hidden /> : <FolderOpen size={14} aria-hidden />}{p.label} <span className="text-xs text-slate-500">{p.hint}</span></span>
+              <span className="font-medium tabular-nums">{bytes(p.size)}</span>
+            </div>
+            <Progress value={total ? (p.size / total) * 100 : 0} />
+          </li>
+        ))}
+        {!parts.length && <li className="text-[13px] text-slate-500">Belum ada file.</li>}
+      </ul>
+      <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Ukuran file dihitung ulang tiap 1 menit.</p>
+    </Card>
   );
 }

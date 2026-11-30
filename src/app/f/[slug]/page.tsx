@@ -31,7 +31,7 @@ export default function FillFormPage() {
   const answer = (id: string, v: Answer) => { setAnswers((a) => ({ ...a, [id]: v })); if (missing === id) setMissing(null); };
   const submit = () => {
     // Cek wajib di klien supaya bisa langsung lompat ke pertanyaan yang kosong; server tetap memvalidasi ulang.
-    const empty = f.questions.find((q) => q.required && ![answers[q.id] ?? ""].flat().some((v) => v.trim()));
+    const empty = f.questions.find((q) => q.type !== "SECTION" && q.required && ![answers[q.id] ?? ""].flat().some((v) => v.trim()));
     if (empty) { setMissing(empty.id); document.getElementById(`q-${empty.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     send.mutate();
   };

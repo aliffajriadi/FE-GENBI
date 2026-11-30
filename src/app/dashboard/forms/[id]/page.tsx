@@ -4,7 +4,7 @@ import { toLocalInput } from "@/lib/format";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Copy, ExternalLink, Lock, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Lock, MoreHorizontal, Plus, SplitSquareVertical, Trash2 } from "lucide-react";
 import { Menu, MenuItem } from "@/components/menu";
 import { QuestionEditor } from "@/components/question-editor";
 import { useToast } from "@/components/toast";
@@ -89,10 +89,16 @@ export default function FormEditorPage() {
                 onDelete={() => set({ questions: draft.questions.filter((x) => x.id !== q.id) })} />
             ))}
             {!locked && (
-              <button type="button" onClick={() => set({ questions: [...draft.questions, { id: rid(), type: "SHORT", label: "", required: false }] })}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 text-[13px] font-medium text-slate-500 hover:border-slate-300 hover:text-slate-800">
-                <Plus size={16} aria-hidden /> Tambah pertanyaan
-              </button>
+              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                <button type="button" onClick={() => set({ questions: [...draft.questions, { id: rid(), type: "SHORT", label: "", required: false }] })}
+                  className="flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 text-[13px] font-medium text-slate-500 hover:border-slate-300 hover:text-slate-800">
+                  <Plus size={16} aria-hidden /> Tambah pertanyaan
+                </button>
+                <button type="button" title="Pertanyaan setelah ini tampil di halaman berikutnya" onClick={() => set({ questions: [...draft.questions, { id: rid(), type: "SECTION", label: `Bagian ${draft.questions.filter((q) => q.type === "SECTION").length + 2}`, required: false }] })}
+                  className="flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/25 px-5 text-[13px] font-medium text-primary hover:border-primary/50 hover:bg-primary/5">
+                  <SplitSquareVertical size={16} aria-hidden /> Tambah halaman
+                </button>
+              </div>
             )}
           </fieldset>
         </div>

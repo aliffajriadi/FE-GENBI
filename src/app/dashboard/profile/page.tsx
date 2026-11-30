@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { AtSign, Briefcase, Camera, Globe, ImagePlus, KeyRound, Loader2, QrCode, Trash2, UserRound } from "lucide-react";
+import { AtSign, Briefcase, Camera, Globe, ImagePlus, KeyRound, Loader2, Mail, QrCode, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { resizeJpeg } from "@/lib/image";
 import { ExpertiseForm } from "@/components/expertise-form";
@@ -25,6 +25,10 @@ export default function ProfilePage() {
     mutationFn: (body: unknown) => api("/me", { method: "PATCH", body }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["me"] }); toast("Profil disimpan"); },
   });
+  const email = useMutation({
+    mutationFn: (body: unknown) => api("/auth/change-email", { method: "POST", body }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["me"] }); toast("Email disimpan. Bisa dipakai untuk login."); },
+  });
   const password = useMutation({
     mutationFn: (body: unknown) => api<{ accessToken: string; refreshToken: string }>("/auth/change-password", { method: "POST", body }),
     onSuccess: (t) => { saveTokens(t.accessToken, t.refreshToken); toast("Password diganti. Perangkat lain otomatis keluar."); },
@@ -35,7 +39,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="Profil saya" desc="Email, NIM, dan jabatan diubah oleh Sekretaris." />
+      <PageHeader title="Profil saya" desc="NIM dan jabatan diubah oleh Sekretaris." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Card className="overflow-hidden">
@@ -103,6 +107,27 @@ export default function ProfilePage() {
               <div className="flex items-center justify-end gap-3 sm:col-span-2">
                 <ErrorText error={profile.error} />
                 <Button type="submit" loading={profile.isPending}>Simpan profil</Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card>
+            <CardHeader icon={Mail} title="Email" desc="Bisa dipakai untuk login selain NIM. Konfirmasi dengan password." />
+            <form
+              key={`email-${me.email}`}
+              className="grid items-start gap-4 p-5 sm:grid-cols-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
+                email.mutate({ email: f.email, currentPassword: f.currentPassword }, { onSuccess: () => form.reset() });
+              }}
+            >
+              <Field label="Email"><Input name="email" type="email" autoComplete="email" defaultValue={me.email ?? ""} placeholder="nama@gmail.com" maxLength={191} /></Field>
+              <Field label="Password saat ini"><Input name="currentPassword" type="password" autoComplete="current-password" required /></Field>
+              <div className="flex items-center justify-end gap-3 sm:col-span-2">
+                <ErrorText error={email.error} />
+                <Button type="submit" variant="outline" loading={email.isPending}>Simpan email</Button>
               </div>
             </form>
           </Card>

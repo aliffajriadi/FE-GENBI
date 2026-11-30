@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Check, ImagePlus, X } from "lucide-react";
+import { Check, ImagePlus, RefreshCw, X } from "lucide-react";
 import { DEFAULT_THEME, FormShell, PRESETS, QuestionList, type FormTheme } from "@/components/form-view";
+import { PATTERNS, patternStyle } from "@/components/form-patterns";
+import { publicImg } from "@/components/site/public-api";
 import { useToast } from "@/components/toast";
 import { Button, Card, cx, Field } from "@/components/ui";
 import { uploadFile } from "@/lib/api";
@@ -27,20 +29,36 @@ export function Design({ draft, onTheme }: { draft: Draft; onTheme: (t: FormThem
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <Card className="grid gap-5 p-4 lg:sticky lg:top-4">
+      <Card className="grid min-w-0 gap-5 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
         <div>
           <p className="mb-2 text-[13px] font-medium text-slate-700">Tema siap pakai</p>
           <div className="grid grid-cols-3 gap-2">
             {PRESETS.map((p) => {
-              const active = p.theme.accent === t.accent && p.theme.background === t.background && p.theme.style === t.style;
+              const active = p.theme.accent === t.accent && p.theme.background === t.background && p.theme.style === t.style && p.theme.pattern === (t.pattern ?? "none");
+              const dark = p.theme.background.toLowerCase() < "#4"; // cukup untuk preset bawaan (latar gelap diawali #0–#3)
               return (
                 <button key={p.name} type="button" onClick={() => set(p.theme)} className={cx("relative overflow-hidden rounded-lg border text-left transition", active ? "border-primary ring-2 ring-primary/20" : "border-slate-200 hover:border-slate-300")}>
-                  <span className="flex h-12 flex-col justify-end gap-1 p-1.5" style={{ background: p.theme.background }}>
+                  <span className="flex h-12 flex-col justify-end gap-1 p-1.5" style={{ backgroundColor: p.theme.background, ...patternStyle(p.theme.pattern, p.theme.accent, dark) }}>
                     <span className="h-1.5 w-8 rounded-full" style={{ background: p.theme.accent }} />
                     <span className={cx("h-3 w-full", p.theme.style === "classic" ? "rounded-sm bg-white" : "rounded-sm border")} style={p.theme.style === "minimal" ? { borderColor: p.theme.accent + "55" } : undefined} />
                   </span>
                   <span className="block px-1.5 py-1 text-[11.5px] font-medium text-slate-700">{p.name}</span>
                   {active && <Check size={12} className="absolute top-1 right-1 rounded-full bg-primary p-0.5 text-white" aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-slate-700">Motif latar</p>
+          <div className="grid grid-cols-5 gap-1.5">
+            {PATTERNS.map((p) => {
+              const active = (t.pattern ?? "none") === p.value;
+              return (
+                <button key={p.value} type="button" title={p.label} aria-label={`Motif ${p.label}`} aria-pressed={active} onClick={() => set({ pattern: p.value })}
+                  className={cx("grid aspect-square place-items-center rounded-lg border text-[10px] text-slate-400 transition", active ? "border-primary ring-2 ring-primary/20" : "border-slate-200 hover:border-slate-300")}
+                  style={{ backgroundColor: t.background, ...patternStyle(p.value, t.accent, false) }}>
+                  {p.value === "none" && "Polos"}
                 </button>
               );
             })}
@@ -55,9 +73,16 @@ export function Design({ draft, onTheme }: { draft: Draft; onTheme: (t: FormThem
         <Field label="Sudut tombol & kotak"><Seg k="radius" items={[["sharp", "Tajam"], ["rounded", "Bulat"], ["pill", "Kapsul"]]} /></Field>
         <Field label="Gambar header" hint="JPG/PNG/WEBP, maks 2 MB. Ideal lebar ±1600px.">
           {t.coverUrl ? (
-            <div className="flex items-center gap-2">
-              <span className="truncate text-xs text-slate-500">{t.coverUrl.split("/").pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => set({ coverUrl: null })}><X size={13} aria-hidden /> Hapus</Button>
+            // Pratinjau kecil, bukan nama file panjang yang meluber keluar panel.
+            <div className="relative overflow-hidden rounded-lg border border-slate-200">
+              <img src={publicImg(t.coverUrl) ?? ""} alt="Gambar header" className="h-24 w-full object-cover" />
+              <div className="absolute right-1.5 bottom-1.5 flex gap-1">
+                <label className={cx("inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-white/90 px-2 text-xs font-medium text-slate-700 shadow-sm hover:bg-white", uploading && "pointer-events-none opacity-60")}>
+                  <RefreshCw size={12} aria-hidden />{uploading ? "Mengunggah…" : "Ganti"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
+                </label>
+                <Button variant="ghost" size="sm" className="h-7 bg-white/90 px-2 shadow-sm hover:bg-white" onClick={() => set({ coverUrl: null })}><X size={12} aria-hidden /> Hapus</Button>
+              </div>
             </div>
           ) : (
             <label className={cx("flex h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-200 text-[13px] text-slate-500 hover:border-slate-300 hover:text-slate-800", uploading && "pointer-events-none opacity-60")}>
@@ -71,12 +96,12 @@ export function Design({ draft, onTheme }: { draft: Draft; onTheme: (t: FormThem
       </Card>
 
       {/* Pratinjau: komponen yang sama dengan halaman isi, jadi hasilnya persis. */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 shadow-sm">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 shadow-sm">
         <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2">
           {["bg-red-300", "bg-amber-300", "bg-green-300"].map((c) => <span key={c} className={cx("size-2.5 rounded-full", c)} aria-hidden />)}
           <span className="ml-2 truncate text-xs text-slate-400">Pratinjau · /f/{draft.slug}</span>
         </div>
-        <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto">
+        <div className="relative isolate max-h-[calc(100dvh-10rem)] overflow-y-auto">
           <FormShell form={{ title: draft.title, description: draft.description, theme: t }} preview>
             <QuestionList questions={draft.questions} answers={answers} onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))} minimal={t.style === "minimal"} />
           </FormShell>

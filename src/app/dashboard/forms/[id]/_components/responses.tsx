@@ -5,7 +5,7 @@ import { Download, Trash2 } from "lucide-react";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorText, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
-import { answerText, download, hasOptions, toCsv } from "@/lib/forms";
+import { answerable, answerText, download, hasOptions, toCsv } from "@/lib/forms";
 import { type Form, type Resp, timeFmt } from "../_lib";
 
 export function Responses({ form }: { form: Form }) {
@@ -18,19 +18,20 @@ export function Responses({ form }: { form: Form }) {
     onError: (e) => toast(e.message, { error: true }),
   });
   const rows = list.data ?? [];
+  const qs = answerable(form.questions);
   const members = form.audience === "MEMBERS";
 
   // Hitung jumlah per opsi untuk pertanyaan pilihan.
   const counts = useMemo(() => {
     const m = new Map<string, Map<string, number>>();
-    for (const q of form.questions) if (hasOptions(q.type)) m.set(q.id, new Map((q.options ?? []).map((o) => [o, 0])));
+    for (const q of qs) if (hasOptions(q.type)) m.set(q.id, new Map((q.options ?? []).map((o) => [o, 0])));
     for (const r of rows) for (const [qid, c] of m) for (const v of [r.answers[qid] ?? []].flat()) c.set(v, (c.get(v) ?? 0) + 1);
     return m;
-  }, [rows, form.questions]);
+  }, [rows, qs]);
 
   const exportCsv = () => {
-    const head = ["Waktu", ...(members ? ["Nama", "Email"] : []), ...form.questions.map((q) => q.label)];
-    const body = rows.map((r) => [timeFmt.format(new Date(r.createdAt)), ...(members ? [r.user?.name ?? "(akun dihapus)", r.user?.email ?? ""] : []), ...form.questions.map((q) => answerText(r.answers[q.id]))]);
+    const head = ["Waktu", ...(members ? ["Nama", "Email"] : []), ...qs.map((q) => q.label)];
+    const body = rows.map((r) => [timeFmt.format(new Date(r.createdAt)), ...(members ? [r.user?.name ?? "(akun dihapus)", r.user?.email ?? ""] : []), ...qs.map((q) => answerText(r.answers[q.id]))]);
     download(`${form.slug}-respons.csv`, toCsv([head, ...body]));
   };
 
@@ -46,7 +47,7 @@ export function Responses({ form }: { form: Form }) {
       </div>
 
       {/* Ringkasan per pertanyaan */}
-      {form.questions.map((q) => {
+      {qs.map((q) => {
         const c = counts.get(q.id);
         const texts = c ? [] : rows.map((r) => answerText(r.answers[q.id])).filter(Boolean);
         return (
@@ -81,7 +82,7 @@ export function Responses({ form }: { form: Form }) {
             <tr>
               <th className="px-3 py-2 font-medium whitespace-nowrap">Waktu</th>
               {members && <th className="px-3 py-2 font-medium">Nama</th>}
-              {form.questions.map((q) => <th key={q.id} className="max-w-48 truncate px-3 py-2 font-medium" title={q.label}>{q.label}</th>)}
+              {qs.map((q) => <th key={q.id} className="max-w-48 truncate px-3 py-2 font-medium" title={q.label}>{q.label}</th>)}
               <th className="w-10" />
             </tr>
           </thead>
@@ -90,7 +91,7 @@ export function Responses({ form }: { form: Form }) {
               <tr key={r.id} className="align-top hover:bg-slate-50/60">
                 <td className="px-3 py-2 whitespace-nowrap text-slate-500">{timeFmt.format(new Date(r.createdAt))}</td>
                 {members && <td className="px-3 py-2 whitespace-nowrap text-slate-800">{r.user?.name ?? "(akun dihapus)"}</td>}
-                {form.questions.map((q) => <td key={q.id} className="max-w-64 px-3 py-2 break-words text-slate-700">{answerText(r.answers[q.id]) || <span className="text-slate-300">–</span>}</td>)}
+                {qs.map((q) => <td key={q.id} className="max-w-64 px-3 py-2 break-words text-slate-700">{answerText(r.answers[q.id]) || <span className="text-slate-300">–</span>}</td>)}
                 <td className="px-2 py-1.5"><button onClick={() => confirm("Hapus respons ini?") && del.mutate(r.id)} className="rounded p-1 text-slate-300 hover:bg-slate-100 hover:text-red-600" aria-label="Hapus respons"><Trash2 size={14} /></button></td>
               </tr>
             ))}

@@ -1,12 +1,13 @@
 // Tipe & helper desain photobooth (sama dengan backend/src/shared/photobooth.ts).
-export type Box = { id: string; x: number; y: number; w: number; h: number; rotation: number };
+export type Box = { id: string; x: number; y: number; w: number; h: number; rotation: number; opacity?: number; locked?: boolean };
 export type PhotoEl = Box & { type: "photo"; radius: number };
 export type ImageEl = Box & { type: "image"; url: string };
 export type TextEl = Box & {
   type: "text"; text: string; fontSize: number; fontFamily: Font; fontStyle: "normal" | "bold" | "italic" | "italic bold";
   color: string; align: "left" | "center" | "right";
 };
-export type El = PhotoEl | ImageEl | TextEl;
+export type ShapeEl = Box & { type: "shape"; shape: "rect" | "ellipse" | "line"; fill: string | null; stroke: string | null; strokeWidth: number; radius: number; dash: boolean };
+export type El = PhotoEl | ImageEl | TextEl | ShapeEl;
 export type Design = { width: number; height: number; background: string; elements: El[] };
 export type Template = { id: string; name: string; design: Design; uses?: number; author?: string | null };
 

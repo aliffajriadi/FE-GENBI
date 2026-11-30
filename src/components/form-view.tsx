@@ -1,5 +1,8 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { publicImg } from "@/components/site/public-api";
+import { type Pattern, patternStyle } from "@/components/form-patterns";
 import { cx } from "@/components/ui";
 import type { Answer, Question } from "@/lib/forms";
 
@@ -7,16 +10,22 @@ import type { Answer, Question } from "@/lib/forms";
 // classic = ala Google Form (kartu putih, garis aksen), minimal = ala Tally (polos, judul besar, tanpa kartu).
 export type FormTheme = {
   style: "classic" | "minimal"; accent: string; background: string; font: "sans" | "serif" | "mono";
-  radius: "sharp" | "rounded" | "pill"; coverUrl?: string | null; showLogo: boolean;
+  radius: "sharp" | "rounded" | "pill"; coverUrl?: string | null; showLogo: boolean; pattern?: Pattern;
 };
-export const DEFAULT_THEME: FormTheme = { style: "classic", accent: "#11418b", background: "#f1f5f9", font: "sans", radius: "rounded", coverUrl: null, showLogo: true };
+export const DEFAULT_THEME: FormTheme = { style: "classic", accent: "#11418b", background: "#f1f5f9", font: "sans", radius: "rounded", coverUrl: null, showLogo: true, pattern: "none" };
 export const PRESETS: { name: string; theme: Omit<FormTheme, "coverUrl" | "showLogo"> }[] = [
-  { name: "GenBI", theme: { style: "classic", accent: "#11418b", background: "#e8eef8", font: "sans", radius: "rounded" } },
-  { name: "Google Form", theme: { style: "classic", accent: "#673ab7", background: "#f0ebf8", font: "sans", radius: "rounded" } },
-  { name: "Tally", theme: { style: "minimal", accent: "#111827", background: "#ffffff", font: "sans", radius: "rounded" } },
-  { name: "Malam", theme: { style: "minimal", accent: "#60a5fa", background: "#0f172a", font: "sans", radius: "pill" } },
-  { name: "Senja", theme: { style: "minimal", accent: "#ea580c", background: "#fff7ed", font: "serif", radius: "rounded" } },
-  { name: "Hutan", theme: { style: "classic", accent: "#15803d", background: "#ecfdf5", font: "sans", radius: "sharp" } },
+  { name: "GenBI", theme: { style: "classic", accent: "#11418b", background: "#e8eef8", font: "sans", radius: "rounded", pattern: "dots" } },
+  { name: "Google Form", theme: { style: "classic", accent: "#673ab7", background: "#f0ebf8", font: "sans", radius: "rounded", pattern: "none" } },
+  { name: "Tally", theme: { style: "minimal", accent: "#111827", background: "#ffffff", font: "sans", radius: "rounded", pattern: "none" } },
+  { name: "Batik", theme: { style: "classic", accent: "#7c2d12", background: "#fbf3e4", font: "serif", radius: "sharp", pattern: "kawung" } },
+  { name: "Laut", theme: { style: "classic", accent: "#0e7490", background: "#e0f2fe", font: "sans", radius: "rounded", pattern: "waves" } },
+  { name: "Ceria", theme: { style: "classic", accent: "#db2777", background: "#fdf2f8", font: "sans", radius: "pill", pattern: "confetti" } },
+  { name: "Blueprint", theme: { style: "classic", accent: "#1d4ed8", background: "#eff6ff", font: "mono", radius: "sharp", pattern: "grid" } },
+  { name: "Malam", theme: { style: "minimal", accent: "#60a5fa", background: "#0f172a", font: "sans", radius: "pill", pattern: "plus" } },
+  { name: "Senja", theme: { style: "minimal", accent: "#ea580c", background: "#fff7ed", font: "serif", radius: "rounded", pattern: "zigzag" } },
+  { name: "Hutan", theme: { style: "classic", accent: "#15803d", background: "#ecfdf5", font: "sans", radius: "sharp", pattern: "diagonal" } },
+  { name: "Kertas", theme: { style: "minimal", accent: "#334155", background: "#fafaf9", font: "serif", radius: "rounded", pattern: "dots" } },
+  { name: "Emas", theme: { style: "classic", accent: "#a16207", background: "#fefce8", font: "serif", radius: "rounded", pattern: "kawung" } },
 ];
 
 // Kecerahan relatif (WCAG) untuk memilih teks gelap/terang di atas warna pilihan pengguna.
@@ -53,7 +62,7 @@ export function FormShell({ form, meta, children, preview }: { form: ShellForm; 
     </div>
   );
   return (
-    <main style={themeVars(t)} className={cx("bg-[var(--f-bg)] text-[var(--f-card-fg)]", preview ? "min-h-full" : "min-h-dvh", minimal ? "pb-20" : "px-4 pt-8 pb-16")}>
+    <main style={{ ...themeVars(t), ...patternStyle(t.pattern, t.accent, on(t.background) === "#ffffff") }} className={cx("bg-[var(--f-bg)] text-[var(--f-card-fg)]", preview ? "min-h-full" : "min-h-dvh", minimal ? "pb-20" : "px-4 pt-8 pb-16")}>
       {minimal ? (
         <>
           {cover ? <img src={cover} alt="" className="h-44 w-full object-cover sm:h-60" /> : <div className="h-10 sm:h-16" />}
@@ -81,14 +90,76 @@ export function FormShell({ form, meta, children, preview }: { form: ShellForm; 
   );
 }
 
-// Daftar pertanyaan + tombol kirim. Tanpa onSubmit = mode pratinjau (tidak mengirim apa pun).
-export function QuestionList({ questions, answers, onAnswer, missing, onSubmit, onReset, pending, error, minimal, submitLabel = "Kirim" }: {
+// Pecah pertanyaan jadi halaman di setiap SECTION. Halaman pertama = pertanyaan sebelum SECTION pertama.
+export function toPages(questions: Question[]) {
+  const pages: { section: Question | null; items: Question[] }[] = [];
+  for (const q of questions) {
+    if (q.type === "SECTION") pages.push({ section: q, items: [] });
+    else if (!pages.length) pages.push({ section: null, items: [q] });
+    else pages.at(-1)!.items.push(q);
+  }
+  return pages.length ? pages : [{ section: null, items: [] }];
+}
+const isEmpty = (a: Answer | undefined) => ![a ?? ""].flat().some((v) => v.trim());
+
+// Daftar pertanyaan per halaman + Kembali/Berikutnya/Kirim. Tanpa onSubmit = mode pratinjau (tidak mengirim & tidak memvalidasi).
+export function QuestionList({ questions, answers, onAnswer, missing: missingProp, onSubmit, onReset, pending, error, minimal, submitLabel = "Kirim" }: {
   questions: Question[]; answers: Record<string, Answer>; onAnswer: (id: string, v: Answer) => void; missing?: string | null;
   onSubmit?: (e: React.FormEvent) => void; onReset?: () => void; pending?: boolean; error?: React.ReactNode; minimal: boolean; submitLabel?: string;
 }) {
+  const pages = toPages(questions);
+  const [page, setPage] = useState(0);
+  const [missingLocal, setMissingLocal] = useState<string | null>(null);
+  const top = useRef<HTMLFormElement>(null);
+  const cur = Math.min(page, pages.length - 1);
+  const { section, items } = pages[cur]!;
+  const last = cur === pages.length - 1;
+  const missing = missingLocal ?? missingProp;
+
+  // Pertanyaan wajib yang kosong ditemukan induk (mis. saat kirim) → buka halamannya.
+  useEffect(() => {
+    if (!missingProp) return;
+    const i = pages.findIndex((p) => p.items.some((q) => q.id === missingProp));
+    if (i >= 0 && i !== cur) setPage(i);
+  }, [missingProp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (to: number) => { setPage(to); setMissingLocal(null); requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" })); };
+  const checkPage = () => {
+    if (!onSubmit) return true;
+    const empty = items.find((q) => q.required && isEmpty(answers[q.id]));
+    if (empty) { setMissingLocal(empty.id); document.getElementById(`q-${empty.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    return !empty;
+  };
+  const answer = (id: string, v: Answer) => { onAnswer(id, v); if (missingLocal === id) setMissingLocal(null); };
+  const btn = "inline-flex h-11 items-center gap-2 rounded-[var(--f-r)] px-6 text-[15px] font-semibold transition disabled:opacity-60";
+
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSubmit?.(e); }} className={cx("grid", minimal ? "gap-9" : "gap-3")} noValidate>
-      {questions.map((q) => (
+    <form ref={top} onSubmit={(e) => { e.preventDefault(); if (!last) { if (checkPage()) go(cur + 1); return; } if (checkPage()) onSubmit?.(e); }} className={cx("grid scroll-mt-4", minimal ? "gap-9" : "gap-3")} noValidate>
+      {pages.length > 1 && (
+        <div className={cx(!minimal && "rounded-[var(--f-r-box)] border border-[var(--f-line)] bg-[var(--f-card)] px-5 py-3 shadow-xs")}>
+          <div className="mb-2 flex justify-between text-[12.5px] text-[var(--f-muted)]"><span>Halaman {cur + 1} dari {pages.length}</span><span>{Math.round(((cur + 1) / pages.length) * 100)}%</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--f-line)]" role="progressbar" aria-valuenow={cur + 1} aria-valuemin={1} aria-valuemax={pages.length} aria-label="Kemajuan pengisian">
+            <div className="h-full rounded-full bg-[var(--f-accent)] transition-all duration-300" style={{ width: `${((cur + 1) / pages.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+      {section && (
+        minimal ? (
+          <div className="border-l-4 border-[var(--f-accent)] pl-4">
+            <h2 className="text-2xl font-bold tracking-tight">{section.label}</h2>
+            {section.help && <p className="mt-1.5 text-[15px] whitespace-pre-wrap text-[var(--f-muted)]">{section.help}</p>}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-[var(--f-r-box)] border border-[var(--f-line)] bg-[var(--f-card)] shadow-xs">
+            <div className="bg-[var(--f-accent)] px-6 py-2 text-[12.5px] font-semibold text-[var(--f-on-accent)]">Bagian {cur + 1} dari {pages.length}</div>
+            <div className="p-6">
+              <h2 className="text-[22px] leading-tight">{section.label}</h2>
+              {section.help && <p className="mt-2 text-[14px] leading-relaxed whitespace-pre-wrap text-[var(--f-muted)]">{section.help}</p>}
+            </div>
+          </div>
+        )
+      )}
+      {items.map((q) => (
         <fieldset key={q.id} id={`q-${q.id}`}
           className={cx("scroll-mt-6 transition-colors", !minimal && "rounded-[var(--f-r-box)] border bg-[var(--f-card)] p-6 shadow-xs",
             missing === q.id ? "border-red-400" : "border-[var(--f-line)]", minimal && missing === q.id && "border-l-2 pl-4")}>
@@ -96,17 +167,21 @@ export function QuestionList({ questions, answers, onAnswer, missing, onSubmit, 
             <span className={cx("block", minimal ? "text-[17px] font-semibold" : "text-[16px]")}>{q.label || "Pertanyaan tanpa judul"}{q.required && <span className="text-red-500" aria-label="wajib"> *</span>}</span>
           </legend>
           {q.help && <p className="mt-1 text-[13.5px] text-[var(--f-muted)]">{q.help}</p>}
-          <div className="mt-3"><ThemedField q={q} value={answers[q.id]} onChange={(v) => onAnswer(q.id, v)} minimal={minimal} /></div>
+          <div className="mt-3"><ThemedField q={q} value={answers[q.id]} onChange={(v) => answer(q.id, v)} minimal={minimal} /></div>
           {missing === q.id && <p className="mt-2 text-[13px] text-red-500">Pertanyaan ini wajib diisi</p>}
         </fieldset>
       ))}
-      {error}
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <button type="submit" disabled={pending}
-          className="inline-flex h-11 items-center gap-2 rounded-[var(--f-r)] bg-[var(--f-accent)] px-7 text-[15px] font-semibold text-[var(--f-on-accent)] shadow-sm transition hover:brightness-110 disabled:opacity-60">
-          {pending ? "Mengirim…" : submitLabel}
+      {last && error}
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        {cur > 0 && (
+          <button type="button" onClick={() => go(cur - 1)} className={cx(btn, "border border-[var(--f-line)] bg-[var(--f-card)] text-[var(--f-card-fg)] hover:border-[var(--f-muted)]")}>
+            <ArrowLeft size={16} aria-hidden /> Kembali
+          </button>
+        )}
+        <button type="submit" disabled={pending} className={cx(btn, "bg-[var(--f-accent)] text-[var(--f-on-accent)] shadow-sm hover:brightness-110")}>
+          {last ? (pending ? "Mengirim…" : submitLabel) : <>Berikutnya <ArrowRight size={16} aria-hidden /></>}
         </button>
-        {onReset && <button type="button" onClick={onReset} className="text-[13px] text-[var(--f-muted)] hover:text-[var(--f-card-fg)]">Kosongkan form</button>}
+        {onReset && <button type="button" onClick={() => { onReset(); go(0); }} className="ml-auto text-[13px] text-[var(--f-muted)] hover:text-[var(--f-card-fg)]">Kosongkan form</button>}
       </div>
     </form>
   );

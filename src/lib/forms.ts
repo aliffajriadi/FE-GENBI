@@ -1,5 +1,5 @@
 // Tipe & helper form (selaras dengan BE-GENBI/src/shared: FORM_QUESTION_TYPES, formSchema).
-export type QType = "SHORT" | "PARAGRAPH" | "CHOICE" | "CHECKBOX" | "DROPDOWN" | "DATE" | "NUMBER";
+export type QType = "SHORT" | "PARAGRAPH" | "CHOICE" | "CHECKBOX" | "DROPDOWN" | "DATE" | "NUMBER" | "SECTION"; // SECTION = pemisah halaman, bukan pertanyaan
 export type Question = { id: string; type: QType; label: string; help?: string | null; required: boolean; options?: string[] };
 export type Answer = string | string[];
 
@@ -29,3 +29,5 @@ export function download(name: string, text: string) {
 }
 export const answerText = (a: Answer | undefined) => (Array.isArray(a) ? a.join(", ") : (a ?? ""));
 
+// Pertanyaan yang punya jawaban (tanpa pemisah halaman), untuk kolom respons & ekspor.
+export const answerable = (qs: Question[]) => qs.filter((q) => q.type !== "SECTION");
