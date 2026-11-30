@@ -17,20 +17,21 @@ export type Summary = {
 const compact = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
 const short = (n: number) => `Rp${compact.format(n)}`;
 
-export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) {
+// Tanpa onGo = tampilan transparansi anggota (tanpa antrean verifikasi & tautan ke tab pengelola).
+export function Summary({ kas, onGo }: { kas: string; onGo?: (t: Tab) => void }) {
   const q = useQuery({ queryKey: ["finance-summary", kas], queryFn: () => api<Summary>(withKas("/finance/summary", kas)) });
   const s = q.data;
   const max = Math.max(1, ...(s?.months.flatMap((m) => [m.in, m.out]) ?? [1]));
   const spendMax = Math.max(1, ...(s?.topSpend?.map((x) => x.amount) ?? [1]));
-  const link = (label: string, tab: Tab) => <button className="text-primary hover:underline" onClick={() => onGo(tab)}>{label}</button>;
+  const link = (label: string, tab: Tab) => onGo && <> · <button className="text-primary hover:underline" onClick={() => onGo(tab)}>{label}</button></>;
   return (
     <div className="grid gap-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className={cx("grid grid-cols-2 gap-3 sm:gap-4", onGo ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
         <StatCard label="Masuk bulan ini" value={s ? rupiah(s.monthIn) : "–"} icon={ArrowDownLeft} tone="green" loading={q.isLoading} />
         <StatCard label="Keluar bulan ini" value={s ? rupiah(s.monthOut) : "–"} icon={ArrowUpRight} tone="slate" loading={q.isLoading} hint={s ? (s.monthIn >= s.monthOut ? `Surplus ${rupiah(s.monthIn - s.monthOut)}` : `Defisit ${rupiah(s.monthOut - s.monthIn)}`) : undefined} />
-        <StatCard label="Menunggu verifikasi" value={s?.pendingPayments ?? 0} icon={Inbox} tone="amber" loading={q.isLoading} hint={link("Buka antrean", "verify")} />
+        {onGo && <StatCard label="Menunggu verifikasi" value={s?.pendingPayments ?? 0} icon={Inbox} tone="amber" loading={q.isLoading} hint={link("Buka antrean", "verify")} />}
         <StatCard label="Belum lunas" value={s ? rupiah(s.outstanding) : "–"} icon={AlertTriangle} tone={s?.overdue.count ? "red" : "slate"} loading={q.isLoading}
-          hint={s ? <>{s.outstandingCount ?? "–"} tagihan{s.overdue.count ? `, ${s.overdue.count} menunggak` : ""} · {link("Lihat", "bills")}</> : undefined} />
+          hint={s ? <>{s.outstandingCount ?? "–"} tagihan{s.overdue.count ? `, ${s.overdue.count} menunggak` : ""}{link("Lihat", "bills")}</> : undefined} />
       </div>
 
       <Card>
@@ -74,7 +75,7 @@ export function Summary({ kas, onGo }: { kas: string; onGo: (t: Tab) => void }) 
           )}
         </Card>
         <Card>
-          <CardHeader title="Transaksi terakhir" action={<button className="text-xs font-medium text-primary hover:underline" onClick={() => onGo("cash")}>Buku kas</button>} />
+          <CardHeader title="Transaksi terakhir" action={onGo && <button className="text-xs font-medium text-primary hover:underline" onClick={() => onGo("cash")}>Buku kas</button>} />
           {s && !s.latest?.length ? <EmptyState icon={ArrowDownLeft} title="Belum ada transaksi" /> : (
             <ul className="divide-y divide-slate-100">
               {s?.latest?.map((t) => (

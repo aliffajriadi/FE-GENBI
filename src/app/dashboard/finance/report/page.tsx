@@ -15,7 +15,7 @@ type Report = {
   org: string; kasName: string; from: string; to: string; printedAt: string; opening: number; totalIn: number; totalOut: number; closing: number;
   inByCategory: { category: string; amount: number }[]; outByCategory: { category: string; amount: number }[];
   rows: { no: string; date: string; description: string; category: string; in: number; out: number; balance: number }[];
-  bills: { columns: { key: string; label: string }[]; members: { name: string; cells: Record<string, string>; fine: number; owed: number }[] };
+  bills: { columns: { key: string; label: string }[]; members: { name: string; cells: Record<string, string>; fine: number; owed: number }[] } | null; // null = versi transparansi anggota
   signers: { title: string; name: string | null }[];
 };
 
@@ -37,6 +37,7 @@ function Report() {
   if (q.isLoading) return <Skeleton className="mx-auto h-[80vh] max-w-5xl" />;
   if (!q.data) return <ErrorText error={q.error} />;
   const r = q.data;
+  const bills = r.bills;
   const th = "border border-slate-300 bg-[#1e3a8a] px-2 py-1.5 text-center font-semibold text-white";
   const td = "border border-slate-300 px-2 py-1";
 
@@ -44,7 +45,7 @@ function Report() {
     <div className="mx-auto max-w-5xl">
       <style>{`@page{size:A4 landscape;margin:12mm} @media print{body{background:#fff}.report{font-size:10px}.report thead{display:table-header-group}.report tr{break-inside:avoid}}`}</style>
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
-        <Link href={`/dashboard/finance?tab=cash${kas !== "org" ? `&kas=${kas}` : ""}`} className="mr-auto inline-flex items-center gap-1.5 text-[13px] text-slate-500 hover:text-slate-900"><ArrowLeft size={15} aria-hidden /> Buku kas</Link>
+        <Link href={r.bills ? `/dashboard/finance?tab=cash${kas !== "org" ? `&kas=${kas}` : ""}` : "/dashboard/finance?view=public"} className="mr-auto inline-flex items-center gap-1.5 text-[13px] text-slate-500 hover:text-slate-900"><ArrowLeft size={15} aria-hidden /> Buku kas</Link>
         <Button variant="outline" onClick={() => download(withKas(`/finance/report/export?${qs}`, kas), `laporan-keuangan.xlsx`).catch((e) => toast(e.message, { error: true }))}><FileSpreadsheet size={15} aria-hidden /> Excel</Button>
         <Button onClick={() => window.print()}><Printer size={15} aria-hidden /> Cetak / simpan PDF</Button>
       </div>
@@ -106,32 +107,32 @@ function Report() {
           </div>
         </Section>
 
-        <Section n="III" title="Rekap Tagihan Anggota">
-          {!r.bills.members.length ? <p className="text-slate-500">Tidak ada tagihan yang jatuh tempo di periode ini.</p> : (
+        {bills && <Section n="III" title="Rekap Tagihan Anggota">
+          {!bills.members.length ? <p className="text-slate-500">Tidak ada tagihan yang jatuh tempo di periode ini.</p> : (
             <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full border-collapse">
-                <thead><tr><th className={cx(th, "w-10")}>No</th><th className={th}>Nama anggota</th>{r.bills.columns.map((c) => <th key={c.key} className={cx(th, "text-[11px]")}>{c.label}</th>)}<th className={th}>Denda</th><th className={th}>Tunggakan</th></tr></thead>
+                <thead><tr><th className={cx(th, "w-10")}>No</th><th className={th}>Nama anggota</th>{bills.columns.map((c) => <th key={c.key} className={cx(th, "text-[11px]")}>{c.label}</th>)}<th className={th}>Denda</th><th className={th}>Tunggakan</th></tr></thead>
                 <tbody>
-                  {r.bills.members.map((m, i) => (
+                  {bills.members.map((m, i) => (
                     <tr key={i} className="even:bg-slate-50 print:[print-color-adjust:exact]">
                       <td className={cx(td, "text-center")}>{i + 1}</td>
                       <td className={cx(td, "whitespace-nowrap")}>{m.name}</td>
-                      {r.bills.columns.map((c) => <td key={c.key} className={cx(td, "text-center", MARK[m.cells[c.key]] ?? "text-slate-300")}>{m.cells[c.key] ?? "–"}</td>)}
+                      {bills.columns.map((c) => <td key={c.key} className={cx(td, "text-center", MARK[m.cells[c.key]] ?? "text-slate-300")}>{m.cells[c.key] ?? "–"}</td>)}
                       <td className={cx(td, "text-right whitespace-nowrap tabular-nums")}>{money(m.fine)}</td>
                       <td className={cx(td, "text-right whitespace-nowrap tabular-nums", m.owed > 0 && "font-semibold text-red-600")}>{money(m.owed)}</td>
                     </tr>
                   ))}
                   <tr className="bg-slate-100 font-bold print:[print-color-adjust:exact]">
                     <td className={td} colSpan={2}>JUMLAH</td>
-                    {r.bills.columns.map((c) => <td key={c.key} className={cx(td, "text-center text-[11px]")}>{r.bills.members.filter((m) => m.cells[c.key] === "Lunas").length}/{r.bills.members.filter((m) => m.cells[c.key]).length}</td>)}
-                    <td className={cx(td, "text-right tabular-nums")}>{rupiah(r.bills.members.reduce((s, m) => s + m.fine, 0))}</td>
-                    <td className={cx(td, "text-right tabular-nums")}>{rupiah(r.bills.members.reduce((s, m) => s + m.owed, 0))}</td>
+                    {bills.columns.map((c) => <td key={c.key} className={cx(td, "text-center text-[11px]")}>{bills.members.filter((m) => m.cells[c.key] === "Lunas").length}/{bills.members.filter((m) => m.cells[c.key]).length}</td>)}
+                    <td className={cx(td, "text-right tabular-nums")}>{rupiah(bills.members.reduce((s, m) => s + m.fine, 0))}</td>
+                    <td className={cx(td, "text-right tabular-nums")}>{rupiah(bills.members.reduce((s, m) => s + m.owed, 0))}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
           )}
-        </Section>
+        </Section>}
 
         <footer className="mt-10 grid grid-cols-2 gap-8 text-center break-inside-avoid">
           {r.signers.map((s, i) => (

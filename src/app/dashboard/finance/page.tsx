@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, FileCheck2, LayoutDashboard, type LucideIcon, Settings2, Users } from "lucide-react";
+import { BookOpen, Eye, FileCheck2, LayoutDashboard, type LucideIcon, Receipt, Settings2, Users, Wallet } from "lucide-react";
 import { PageHeader, Tabs } from "@/components/ui";
 import { api, apiPage } from "@/lib/api";
 import { initialTab } from "@/lib/format";
@@ -16,6 +16,7 @@ import { VerifyQueue } from "./_components/verify-queue";
 import { BillsTable } from "./_components/bills";
 import { CashBook } from "./_components/cash-book";
 import { Settings } from "./_components/settings";
+import { Transparency } from "./_components/transparency";
 
 export default function FinancePage() {
   const { data: me, can } = useMe();
@@ -27,7 +28,7 @@ export default function FinancePage() {
     ...(ownKas && me?.division ? [{ value: ownKas, label: `Kas ${me.division.name}`, manage: true }] : []),
     ...(can("finance.read") ? (divisions.data ?? []).filter((d) => d.id !== ownKas).map((d) => ({ value: d.id, label: `Kas ${d.name}`, manage: false })) : []),
   ];
-  const [view, setView] = useState<"mine" | "manage">("mine");
+  const [view, setView] = useState<"mine" | "public" | "manage">("mine");
   const [kas, setKas] = useState("org");
   const [tab, setTab] = useState<Tab>("summary");
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function FinancePage() {
     const fromUrl = url.get("kas");
     // Default: kas yang dikelola user (mis. Kadiv → kas divisinya), bukan yang hanya bisa dipantau.
     setKas(fromUrl && options.some((o) => o.value === fromUrl) ? fromUrl : (options.find((o) => o.manage) ?? options[0])?.value ?? "org");
+    if (url.get("view") === "public") setView("public");
     const t = url.get("tab");
     if (options.length && t && t !== "mine") { setView("manage"); setTab(initialTab(TABS, "summary")); }
   }, [me?.id, divisions.isFetched]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,12 +57,16 @@ export default function FinancePage() {
   return (
     <>
       <PageHeader title="Uang kas" desc={view === "mine" ? "Lihat tagihan kas Anda dan bayar dengan upload bukti transfer." : "Kelola iuran, verifikasi bukti bayar, dan catat pemasukan & pengeluaran."} />
-      {options.length > 0 && (
-        <div className="mb-6">
-          <Tabs value={view} onChange={setView} items={[{ value: "mine", label: "Tagihan saya" }, { value: "manage", label: "Kelola kas", count: manage ? pending.data?.meta.total || undefined : undefined }]} />
-        </div>
-      )}
-      {view === "mine" || !current ? (
+      <div className="mb-6">
+        <Tabs value={view} onChange={setView} items={[
+          { value: "mine", label: "Tagihan saya", icon: Receipt },
+          { value: "public", label: "Transparansi kas", icon: Eye },
+          ...(options.length ? [{ value: "manage" as const, label: "Kelola kas", icon: Wallet, count: manage ? pending.data?.meta.total || undefined : undefined }] : []),
+        ]} />
+      </div>
+      {view === "public" ? (
+        <Transparency />
+      ) : view === "mine" || !current ? (
         <MyBills />
       ) : (
         <>
