@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronsUpDown, CornerDownLeft, LogOut, Wrench, Menu as MenuIcon, Monitor, Moon, ScanLine, Search, Sun, UserRound, X } from "lucide-react";
+import { ChevronsUpDown, CornerDownLeft, LogOut, Wrench, Menu as MenuIcon, Monitor, Moon, PanelLeftClose, PanelLeftOpen, ScanLine, Search, Sun, UserRound, X } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { Dialog } from "@/components/dialog";
 import { Menu, MenuItem } from "@/components/menu";
@@ -20,6 +20,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const maint = useMaintenance();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  // Planning: sidebar desktop bisa disembunyikan supaya papan lebih lebar; pilihan diingat di browser ini.
+  const planning = path.startsWith("/dashboard/planning");
+  const [hideNav, setHideNav] = useState(false);
+  useEffect(() => { try { setHideNav(localStorage.getItem("planning-hide-nav") === "1"); } catch {} }, []);
+  const toggleNav = () => setHideNav((v) => { try { localStorage.setItem("planning-hide-nav", v ? "0" : "1"); } catch {} return !v; });
+  const collapsed = planning && hideNav;
 
   useEffect(() => {
     if (!hasSession()) router.replace("/login");
@@ -79,6 +85,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <p className="text-[11px] text-slate-500">{me?.period ? `Periode ${me.period.name}` : "Platform organisasi"}</p>
         </div>
         <span className="hidden lg:block"><NotificationBell align="start" /></span>
+        {planning && <button onClick={toggleNav} className="hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:block" aria-label="Sembunyikan menu" title="Sembunyikan menu"><PanelLeftClose size={18} /></button>}
       </div>
 
       <button
@@ -149,8 +156,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className="hidden border-r border-slate-200/80 bg-[var(--sidebar)] print:hidden lg:sticky lg:top-0 lg:block lg:h-dvh">{sidebar}</aside>
+    <div className={cx("min-h-dvh lg:grid", collapsed ? "lg:grid-cols-1" : "lg:grid-cols-[260px_1fr]")}>
+      {collapsed && (
+        <button onClick={toggleNav} className="fixed top-3 left-3 z-30 hidden rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 shadow-xs hover:text-slate-900 print:hidden lg:block" aria-label="Tampilkan menu" title="Tampilkan menu">
+          <PanelLeftOpen size={18} />
+        </button>
+      )}
+      <aside className={cx("hidden border-r border-slate-200/80 bg-[var(--sidebar)] print:hidden lg:sticky lg:top-0 lg:h-dvh", collapsed ? "lg:hidden" : "lg:block")}>{sidebar}</aside>
 
       {/* Drawer mobile */}
       {/* Selalu ter-mount supaya bisa animasi buka & tutup; inert = tidak bisa difokus saat tertutup. */}
@@ -184,7 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           // Diskusi memakai tinggi layar penuh (daftar channel + percakapan), tanpa padding halaman.
           <main className="h-[calc(100dvh-3.5rem)] lg:h-dvh">{page}</main>
         ) : (
-          <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{page}</main>
+          <main className={cx("mx-auto w-full px-4 py-6 sm:px-6", planning ? cx("lg:py-5 lg:pr-6", collapsed ? "lg:pl-14" : "lg:pl-6") : "max-w-7xl lg:px-10 lg:py-10")}>{page}</main>
         )}
       </div>
 
