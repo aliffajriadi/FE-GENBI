@@ -9,16 +9,17 @@ import { SiteSettings } from "./_components/site-settings";
 import { AppVersionSettings } from "./_components/app-version-settings";
 import { LoginPageSettings } from "./_components/login-page-settings";
 import { PhotoboothPageSettings } from "./_components/photobooth-page-settings";
+import { AboutSettings } from "./_components/about-settings";
 import { ContactsSettings } from "./_components/contacts-settings";
 import { InstagramSettings } from "./_components/instagram-settings";
 import { MaintenanceSettings } from "./_components/maintenance-settings";
 
-type TabKey = "site" | "contacts" | "divisions" | "periods" | "roles" | "app" | "login" | "photobooth" | "instagram" | "maintenance";
+type TabKey = "site" | "about" | "contacts" | "divisions" | "periods" | "roles" | "app" | "login" | "photobooth" | "instagram" | "maintenance";
 
 export default function SettingsPage() {
   const { can } = useMe();
   const tabs = [
-    ...(can("article.publish") ? [{ value: "site" as const, label: "Tampilan web" }, { value: "contacts" as const, label: "Kontak" }] : []),
+    ...(can("article.publish") ? [{ value: "site" as const, label: "Tampilan web" }, { value: "about" as const, label: "Tentang" }, { value: "contacts" as const, label: "Kontak" }] : []),
     ...(can("division.manage") ? [{ value: "divisions" as const, label: "Divisi" }, { value: "periods" as const, label: "Periode" }] : []),
     ...(can("role.manage") ? [{ value: "roles" as const, label: "Role & akses" }] : []),
     ...(can("settings.manage") ? [{ value: "app" as const, label: "Aplikasi mobile" }, { value: "login" as const, label: "Halaman login" }, { value: "photobooth" as const, label: "Photobooth" }, { value: "instagram" as const, label: "Instagram" }, { value: "maintenance" as const, label: "Maintenance" }] : []),
@@ -39,6 +40,7 @@ export default function SettingsPage() {
       {active === "periods" && <Periods />}
       {active === "roles" && <Roles />}
       {active === "site" && <SiteSettings />}
+      {active === "about" && <AboutSettings />}
       {active === "contacts" && <ContactsSettings />}
       {active === "app" && <AppVersionSettings />}
       {active === "login" && <LoginPageSettings />}
